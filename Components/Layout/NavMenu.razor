@@ -1,0 +1,28 @@
+<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand fw-semibold d-flex align-items-center gap-2" href="">
+            <i class="bi bi-chat-square-text-fill text-info"></i>
+            <span>Q&amp;A Форум</span>
+        </a>
+        <button title="Меню навигации" class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebarNavMenu">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+    </div>
+</div>
+
+<div class="collapse d-md-block nav-scrollable" id="sidebarNavMenu">
+    <nav class="flex-column p-2">
+        <div class="nav-item px-2 py-1">
+            <NavLink class="nav-link rounded px-3 py-2 d-flex align-items-center gap-2" href="" Match="NavLinkMatch.All">
+                <i class="bi bi-card-list"></i>
+                <span>Все вопросы</span>
+            </NavLink>
+        </div>
+        <div class="nav-item px-2 py-1">
+            <NavLink class="nav-link rounded px-3 py-2 d-flex align-items-center gap-2" href="questions/add">
+                <i class="bi bi-plus-circle"></i>
+                <span>Задать вопрос</span>
+            </NavLink>
+        </div>
+    </nav>
+</div>

@@ -1,0 +1,242 @@
+@page "/"
+@rendermode InteractiveServer
+@inject IForumService ForumService
+@inject NavigationManager Navigation
+
+<PageTitle>Форум вопросов и ответов</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Форум вопросов и ответов</h1>
+        <p class="text-muted mb-0">Платформа для обмена знаниями и обсуждения тем по C# и .NET</p>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+        <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="moderatorSwitch"
+                   checked="@isModeratorMode" @onchange="OnModeratorModeChanged" />
+            <label class="form-check-label fw-medium" for="moderatorSwitch">
+                Режим модератора
+            </label>
+        </div>
+        <button class="btn btn-primary" @onclick="GoToAddQuestion">
+            <i class="bi bi-plus-circle me-1"></i>Задать вопрос
+        </button>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-7">
+                <div class="input-group">
+                    <span class="input-group-text bg-white">
+                        <i class="bi bi-search text-muted"></i>
+                    </span>
+                    <input type="text"
+                           class="form-control"
+                           placeholder="Живой поиск по заголовку и тексту вопроса..."
+                           @bind="searchQuery"
+                           @bind:event="oninput" />
+                    @if (!string.IsNullOrWhiteSpace(searchQuery))
+                    {
+                        <button class="btn btn-outline-secondary" type="button" @onclick="ClearSearch">
+                            Сбросить
+                        </button>
+                    }
+                </div>
+            </div>
+            <div class="col-md-5">
+                <select class="form-select" @bind="selectedCategory">
+                    <option value="">Все категории</option>
+                    @foreach (var category in Question.Categories)
+                    {
+                        <option value="@category">@category</option>
+                    }
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Загрузка...</span>
+        </div>
+    </div>
+}
+else if (!FilteredQuestions.Any())
+{
+    <div class="card shadow-sm border-0 text-center py-5">
+        <div class="card-body">
+            <i class="bi bi-chat-dots fs-1 text-muted d-block mb-2"></i>
+            <h5 class="mb-2">Вопросы не найдены</h5>
+            <p class="text-muted mb-3">Попробуйте изменить параметры поиска или создайте новую тему для обсуждения.</p>
+            <button class="btn btn-primary" @onclick="GoToAddQuestion">Создать первый вопрос</button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var question in FilteredQuestions)
+        {
+            var hasAccepted = question.Answers.Any(a => a.IsAccepted);
+            <div class="card shadow-sm border-0 @(question.IsHiddenByModerator ? "border-start border-warning border-4 bg-warning-subtle bg-opacity-25" : "")">
+                <div class="card-body">
+                    <div class="d-flex gap-3">
+                        <div class="d-flex flex-column align-items-center justify-content-start vote-column">
+                            <button class="btn btn-sm btn-outline-secondary px-2 py-1"
+                                    title="Повысить рейтинг"
+                                    @onclick="() => ChangeRatingAsync(question.Id, 1)">
+                                ▲
+                            </button>
+                            <span class="fw-bold my-1 fs-5 @(question.Rating > 0 ? "text-success" : question.Rating < 0 ? "text-danger" : "text-secondary")">
+                                @question.Rating
+                            </span>
+                            <button class="btn btn-sm btn-outline-secondary px-2 py-1"
+                                    title="Понизить рейтинг"
+                                    @onclick="() => ChangeRatingAsync(question.Id, -1)">
+                                ▼
+                            </button>
+                        </div>
+
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                <span class="badge text-bg-primary">@question.Category</span>
+                                @if (question.IsClosed)
+                                {
+                                    <span class="badge text-bg-secondary">
+                                        <i class="bi bi-lock-fill me-1"></i>Закрыто
+                                    </span>
+                                }
+                                @if (hasAccepted)
+                                {
+                                    <span class="badge text-bg-success">
+                                        <i class="bi bi-check-circle-fill me-1"></i>Есть решение
+                                    </span>
+                                }
+                                @if (question.IsHiddenByModerator)
+                                {
+                                    <span class="badge text-bg-warning text-dark">
+                                        <i class="bi bi-eye-slash-fill me-1"></i>Скрыто модератором
+                                    </span>
+                                }
+                            </div>
+
+                            <h2 class="h5 mb-2">
+                                <a href="/questions/@question.Id" class="text-decoration-none text-dark stretched-link-title">
+                                    @question.Title
+                                </a>
+                            </h2>
+
+                            <p class="text-muted mb-3">
+                                @(question.Content.Length > 220 ? question.Content[..220] + "..." : question.Content)
+                            </p>
+
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                                <div class="small text-muted">
+                                    <span class="me-3"><i class="bi bi-person me-1"></i>@question.AuthorName</span>
+                                    <span class="me-3"><i class="bi bi-clock me-1"></i>@question.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                                    <span><i class="bi bi-chat-left-text me-1"></i>Ответов: @question.Answers.Count</span>
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-2">
+                                    <a href="/questions/@question.Id" class="btn btn-sm btn-outline-primary">
+                                        Обсуждение
+                                    </a>
+                                    <a href="/questions/edit/@question.Id" class="btn btn-sm btn-outline-secondary">
+                                        Редактировать
+                                    </a>
+
+                                    @if (isModeratorMode)
+                                    {
+                                        <button class="btn btn-sm @(question.IsHiddenByModerator ? "btn-warning" : "btn-outline-warning")"
+                                                @onclick="() => ToggleHiddenAsync(question.Id)">
+                                            @(question.IsHiddenByModerator ? "Показать" : "Скрыть")
+                                        </button>
+                                        <button class="btn btn-sm @(question.IsClosed ? "btn-success" : "btn-outline-secondary")"
+                                                @onclick="() => ToggleClosedAsync(question.Id)">
+                                            @(question.IsClosed ? "Открыть" : "Закрыть")
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => DeleteQuestionAsync(question.Id)">
+                                            Удалить
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<Question> questions = new();
+    private string searchQuery = string.Empty;
+    private string selectedCategory = string.Empty;
+    private bool isModeratorMode = false;
+    private bool isLoading = true;
+
+    private IEnumerable<Question> FilteredQuestions => questions.Where(q =>
+        (string.IsNullOrWhiteSpace(selectedCategory) || q.Category == selectedCategory) &&
+        (string.IsNullOrWhiteSpace(searchQuery) ||
+         q.Title.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+         q.Content.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadQuestionsAsync();
+    }
+
+    private async Task LoadQuestionsAsync()
+    {
+        isLoading = true;
+        questions = await ForumService.GetAllQuestionsAsync(isModeratorMode);
+        isLoading = false;
+    }
+
+    private async Task OnModeratorModeChanged(ChangeEventArgs e)
+    {
+        isModeratorMode = e.Value is bool value && value;
+        await LoadQuestionsAsync();
+    }
+
+    private async Task ChangeRatingAsync(int questionId, int delta)
+    {
+        await ForumService.ChangeQuestionRatingAsync(questionId, delta);
+        await LoadQuestionsAsync();
+    }
+
+    private async Task ToggleHiddenAsync(int questionId)
+    {
+        await ForumService.ToggleQuestionHiddenAsync(questionId);
+        await LoadQuestionsAsync();
+    }
+
+    private async Task ToggleClosedAsync(int questionId)
+    {
+        await ForumService.ToggleQuestionClosedAsync(questionId);
+        await LoadQuestionsAsync();
+    }
+
+    private async Task DeleteQuestionAsync(int questionId)
+    {
+        await ForumService.DeleteQuestionAsync(questionId);
+        await LoadQuestionsAsync();
+    }
+
+    private void ClearSearch()
+    {
+        searchQuery = string.Empty;
+    }
+
+    private void GoToAddQuestion()
+    {
+        Navigation.NavigateTo("/questions/add");
+    }
+}

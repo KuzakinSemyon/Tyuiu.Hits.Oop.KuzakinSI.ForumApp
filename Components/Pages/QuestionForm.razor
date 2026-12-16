@@ -1,0 +1,150 @@
+@page "/questions/add"
+@page "/questions/edit/{Id:int}"
+@rendermode InteractiveServer
+@inject IForumService ForumService
+@inject NavigationManager Navigation
+
+<PageTitle>@(IsEditMode ? "Редактирование вопроса" : "Новый вопрос")</PageTitle>
+
+<div class="mb-4">
+    <a href="/" class="btn btn-outline-secondary btn-sm mb-3">
+        <i class="bi bi-arrow-left me-1"></i>Назад к списку вопросов
+    </a>
+    <h1 class="h3 mb-1">@(IsEditMode ? "Редактировать вопрос" : "Создать новый вопрос")</h1>
+    <p class="text-muted mb-0">
+        @(IsEditMode
+            ? "Обновите формулировку вопроса или уточните детали обсуждения."
+            : "Заполните форму, чтобы задать вопрос участникам форума.")
+    </p>
+</div>
+
+@if (notFound)
+{
+    <div class="alert alert-warning">
+        Вопрос с указанным идентификатором не найден.
+        <a href="/" class="alert-link ms-2">Вернуться на главную</a>
+    </div>
+}
+else
+{
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-4">
+            <EditForm Model="questionModel" OnValidSubmit="HandleValidSubmitAsync" FormName="QuestionEditorForm">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="alert alert-danger" />
+
+                <div class="mb-3">
+                    <label for="titleInput" class="form-label fw-semibold">Заголовок вопроса</label>
+                    <InputText id="titleInput" class="form-control" @bind-Value="questionModel.Title"
+                               placeholder="Например: Как работает жизненный цикл компонентов в Blazor?" />
+                    <ValidationMessage For="() => questionModel.Title" class="text-danger small mt-1" />
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="categorySelect" class="form-label fw-semibold">Категория</label>
+                        <InputSelect id="categorySelect" class="form-select" @bind-Value="questionModel.Category">
+                            @foreach (var category in Question.Categories)
+                            {
+                                <option value="@category">@category</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="() => questionModel.Category" class="text-danger small mt-1" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="authorInput" class="form-label fw-semibold">Автор</label>
+                        <InputText id="authorInput" class="form-control" @bind-Value="questionModel.AuthorName"
+                                   placeholder="Введите ваше имя" />
+                        <ValidationMessage For="() => questionModel.AuthorName" class="text-danger small mt-1" />
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="contentTextarea" class="form-label fw-semibold">Подробное описание вопроса</label>
+                    <InputTextArea id="contentTextarea" class="form-control" rows="6"
+                                   @bind-Value="questionModel.Content"
+                                   placeholder="Опишите проблему, приведите фрагмент кода и ожидаемое поведение..." />
+                    <ValidationMessage For="() => questionModel.Content" class="text-danger small mt-1" />
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                        <i class="bi bi-check2-circle me-1"></i>
+                        @(IsEditMode ? "Сохранить изменения" : "Опубликовать вопрос")
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">
+                        Отмена
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private Question questionModel = new();
+    private bool isSubmitting = false;
+    private bool notFound = false;
+
+    private bool IsEditMode => Id.HasValue;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id.HasValue)
+        {
+            var existing = await ForumService.GetQuestionByIdAsync(Id.Value, includeHiddenAnswers: true);
+            if (existing is null)
+            {
+                notFound = true;
+                return;
+            }
+
+            notFound = false;
+            questionModel = new Question
+            {
+                Id = existing.Id,
+                Title = existing.Title,
+                Content = existing.Content,
+                Category = existing.Category,
+                AuthorName = existing.AuthorName,
+                Rating = existing.Rating,
+                IsClosed = existing.IsClosed,
+                IsHiddenByModerator = existing.IsHiddenByModerator,
+                CreatedAt = existing.CreatedAt
+            };
+        }
+        else
+        {
+            notFound = false;
+            questionModel = new Question
+            {
+                Category = Question.Categories[0]
+            };
+        }
+    }
+
+    private async Task HandleValidSubmitAsync()
+    {
+        isSubmitting = true;
+
+        if (IsEditMode)
+        {
+            await ForumService.UpdateQuestionAsync(questionModel);
+            Navigation.NavigateTo($"/questions/{questionModel.Id}");
+        }
+        else
+        {
+            var created = await ForumService.CreateQuestionAsync(questionModel);
+            Navigation.NavigateTo($"/questions/{created.Id}");
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/");
+    }
+}

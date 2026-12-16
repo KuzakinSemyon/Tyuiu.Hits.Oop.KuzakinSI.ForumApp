@@ -1,0 +1,334 @@
+@page "/questions/{Id:int}"
+@rendermode InteractiveServer
+@inject IForumService ForumService
+@inject NavigationManager Navigation
+
+<PageTitle>@(question?.Title ?? "Обсуждение вопроса")</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <a href="/" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>На главную
+    </a>
+
+    <div class="form-check form-switch mb-0">
+        <input class="form-check-input" type="checkbox" role="switch" id="detailsModeratorSwitch"
+               checked="@isModeratorMode" @onchange="OnModeratorModeChanged" />
+        <label class="form-check-label fw-medium" for="detailsModeratorSwitch">
+            Режим модератора
+        </label>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Загрузка...</span>
+        </div>
+    </div>
+}
+else if (question is null)
+{
+    <div class="alert alert-warning">
+        Вопрос не найден или был удалён.
+        <a href="/" class="alert-link ms-2">Вернуться к списку</a>
+    </div>
+}
+else
+{
+    <div class="card shadow-sm border-0 mb-4 @(question.IsHiddenByModerator ? "border-start border-warning border-4" : "")">
+        <div class="card-body p-4">
+            <div class="d-flex gap-3">
+                <div class="d-flex flex-column align-items-center vote-column">
+                    <button class="btn btn-sm btn-outline-secondary px-2 py-1"
+                            @onclick="() => ChangeQuestionRatingAsync(1)">
+                        ▲
+                    </button>
+                    <span class="fw-bold my-1 fs-4 @(question.Rating > 0 ? "text-success" : question.Rating < 0 ? "text-danger" : "text-secondary")">
+                        @question.Rating
+                    </span>
+                    <button class="btn btn-sm btn-outline-secondary px-2 py-1"
+                            @onclick="() => ChangeQuestionRatingAsync(-1)">
+                        ▼
+                    </button>
+                </div>
+
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span class="badge text-bg-primary">@question.Category</span>
+                        @if (question.IsClosed)
+                        {
+                            <span class="badge text-bg-secondary">
+                                <i class="bi bi-lock-fill me-1"></i>Обсуждение закрыто
+                            </span>
+                        }
+                        @if (question.IsHiddenByModerator)
+                        {
+                            <span class="badge text-bg-warning text-dark">
+                                <i class="bi bi-eye-slash-fill me-1"></i>Скрыто модератором
+                            </span>
+                        }
+                    </div>
+
+                    <h1 class="h3 mb-3">@question.Title</h1>
+                    <p class="fs-6 mb-4 text-body" style="white-space: pre-line;">@question.Content</p>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                        <div class="small text-muted">
+                            <span class="me-3"><i class="bi bi-person me-1"></i>Автор: <strong>@question.AuthorName</strong></span>
+                            <span><i class="bi bi-clock me-1"></i>@question.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="/questions/edit/@question.Id" class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-pencil me-1"></i>Редактировать
+                            </a>
+
+                            @if (isModeratorMode)
+                            {
+                                <button class="btn btn-sm @(question.IsHiddenByModerator ? "btn-warning" : "btn-outline-warning")"
+                                        @onclick="ToggleQuestionHiddenAsync">
+                                    @(question.IsHiddenByModerator ? "Показать вопрос" : "Скрыть вопрос")
+                                </button>
+                                <button class="btn btn-sm @(question.IsClosed ? "btn-success" : "btn-outline-secondary")"
+                                        @onclick="ToggleQuestionClosedAsync">
+                                    @(question.IsClosed ? "Открыть тему" : "Закрыть тему")
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger"
+                                        @onclick="DeleteQuestionAsync">
+                                    Удалить тему
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">Ответы (@question.Answers.Count)</h2>
+    </div>
+
+    @if (!question.Answers.Any())
+    {
+        <div class="alert alert-light border mb-4">
+            Пока нет ни одного ответа. Станьте первым, кто поможет автору вопроса!
+        </div>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3 mb-4">
+            @foreach (var answer in question.Answers)
+            {
+                <div class="card shadow-sm @(answer.IsAccepted ? "border-success border-2" : "border-0") @(answer.IsHiddenByModerator ? "bg-warning-subtle bg-opacity-25" : "")">
+                    @if (answer.IsAccepted)
+                    {
+                        <div class="card-header bg-success text-white py-2 d-flex align-items-center gap-2">
+                            <i class="bi bi-patch-check-fill"></i>
+                            <span class="fw-semibold">Лучший ответ</span>
+                        </div>
+                    }
+                    <div class="card-body">
+                        <div class="d-flex gap-3">
+                            <div class="d-flex flex-column align-items-center vote-column">
+                                <button class="btn btn-sm btn-outline-secondary px-2 py-1"
+                                        @onclick="() => ChangeAnswerRatingAsync(answer.Id, 1)">
+                                    ▲
+                                </button>
+                                <span class="fw-bold my-1 @(answer.Rating > 0 ? "text-success" : answer.Rating < 0 ? "text-danger" : "text-secondary")">
+                                    @answer.Rating
+                                </span>
+                                <button class="btn btn-sm btn-outline-secondary px-2 py-1"
+                                        @onclick="() => ChangeAnswerRatingAsync(answer.Id, -1)">
+                                    ▼
+                                </button>
+                            </div>
+
+                            <div class="flex-grow-1 min-w-0">
+                                @if (answer.IsHiddenByModerator)
+                                {
+                                    <div class="mb-2">
+                                        <span class="badge text-bg-warning text-dark">
+                                            <i class="bi bi-eye-slash-fill me-1"></i>Ответ скрыт модератором
+                                        </span>
+                                    </div>
+                                }
+
+                                <p class="mb-3" style="white-space: pre-line;">@answer.Content</p>
+
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                                    <div class="small text-muted">
+                                        <span class="me-3"><i class="bi bi-person me-1"></i>@answer.AuthorName</span>
+                                        <span><i class="bi bi-clock me-1"></i>@answer.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                                    </div>
+
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button class="btn btn-sm @(answer.IsAccepted ? "btn-success" : "btn-outline-success")"
+                                                @onclick="() => ToggleAcceptAnswerAsync(answer.Id)">
+                                            <i class="bi bi-check-lg me-1"></i>
+                                            @(answer.IsAccepted ? "Снять отметку «Лучший»" : "Отметить лучшим")
+                                        </button>
+
+                                        @if (isModeratorMode)
+                                        {
+                                            <button class="btn btn-sm @(answer.IsHiddenByModerator ? "btn-warning" : "btn-outline-warning")"
+                                                    @onclick="() => ToggleAnswerHiddenAsync(answer.Id)">
+                                                @(answer.IsHiddenByModerator ? "Показать" : "Скрыть")
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-danger"
+                                                    @onclick="() => DeleteAnswerAsync(answer.Id)">
+                                                Удалить
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-4">
+            <h3 class="h5 mb-3">Добавить ответ</h3>
+
+            @if (question.IsClosed)
+            {
+                <div class="alert alert-secondary mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-lock-fill fs-5"></i>
+                    <span>Тема закрыта для новых ответов. Вы можете просматривать существующие решения или открыть обсуждение в режиме модератора.</span>
+                </div>
+            }
+            else
+            {
+                <EditForm Model="newAnswer" OnValidSubmit="HandleAddAnswerAsync" FormName="AddAnswerForm">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="alert alert-danger" />
+
+                    <div class="mb-3">
+                        <label for="answerAuthor" class="form-label fw-semibold">Ваше имя</label>
+                        <InputText id="answerAuthor" class="form-control" @bind-Value="newAnswer.AuthorName"
+                                   placeholder="Введите имя автора ответа" />
+                        <ValidationMessage For="() => newAnswer.AuthorName" class="text-danger small mt-1" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="answerContent" class="form-label fw-semibold">Текст ответа</label>
+                        <InputTextArea id="answerContent" class="form-control" rows="4"
+                                       @bind-Value="newAnswer.Content"
+                                       placeholder="Напишите развёрнутый ответ или предложите решение..." />
+                        <ValidationMessage For="() => newAnswer.Content" class="text-danger small mt-1" />
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                        <i class="bi bi-send me-1"></i>Отправить ответ
+                    </button>
+                </EditForm>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Question? question;
+    private Answer newAnswer = new();
+    private bool isModeratorMode = false;
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadQuestionAsync();
+        ResetAnswerForm();
+    }
+
+    private async Task LoadQuestionAsync()
+    {
+        isLoading = true;
+        question = await ForumService.GetQuestionByIdAsync(Id, includeHiddenAnswers: isModeratorMode);
+        isLoading = false;
+    }
+
+    private void ResetAnswerForm()
+    {
+        newAnswer = new Answer
+        {
+            QuestionId = Id
+        };
+    }
+
+    private async Task OnModeratorModeChanged(ChangeEventArgs e)
+    {
+        isModeratorMode = e.Value is bool value && value;
+        await LoadQuestionAsync();
+    }
+
+    private async Task ChangeQuestionRatingAsync(int delta)
+    {
+        await ForumService.ChangeQuestionRatingAsync(Id, delta);
+        await LoadQuestionAsync();
+    }
+
+    private async Task ChangeAnswerRatingAsync(int answerId, int delta)
+    {
+        await ForumService.ChangeAnswerRatingAsync(answerId, delta);
+        await LoadQuestionAsync();
+    }
+
+    private async Task ToggleAcceptAnswerAsync(int answerId)
+    {
+        await ForumService.ToggleAcceptAnswerAsync(Id, answerId);
+        await LoadQuestionAsync();
+    }
+
+    private async Task ToggleQuestionHiddenAsync()
+    {
+        await ForumService.ToggleQuestionHiddenAsync(Id);
+        await LoadQuestionAsync();
+    }
+
+    private async Task ToggleQuestionClosedAsync()
+    {
+        await ForumService.ToggleQuestionClosedAsync(Id);
+        await LoadQuestionAsync();
+    }
+
+    private async Task DeleteQuestionAsync()
+    {
+        await ForumService.DeleteQuestionAsync(Id);
+        Navigation.NavigateTo("/");
+    }
+
+    private async Task ToggleAnswerHiddenAsync(int answerId)
+    {
+        await ForumService.ToggleAnswerHiddenAsync(answerId);
+        await LoadQuestionAsync();
+    }
+
+    private async Task DeleteAnswerAsync(int answerId)
+    {
+        await ForumService.DeleteAnswerAsync(answerId);
+        await LoadQuestionAsync();
+    }
+
+    private async Task HandleAddAnswerAsync()
+    {
+        if (question is null || question.IsClosed)
+        {
+            return;
+        }
+
+        isSubmitting = true;
+        newAnswer.QuestionId = Id;
+        await ForumService.AddAnswerAsync(newAnswer);
+        ResetAnswerForm();
+        await LoadQuestionAsync();
+        isSubmitting = false;
+    }
+}

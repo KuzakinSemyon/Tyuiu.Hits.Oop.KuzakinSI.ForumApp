@@ -1,0 +1,27 @@
+@inherits LayoutComponentBase
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <main>
+        <div class="top-row px-4 d-flex align-items-center justify-content-between">
+            <span class="text-muted small">ООП C# · Вариант №17 · Форум вопросов и ответов</span>
+            <a href="/questions/add" class="btn btn-primary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>Задать вопрос
+            </a>
+        </div>
+
+        <article class="content px-4 py-4">
+            <div class="container-xl">
+                @Body
+            </div>
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui" class="alert alert-danger m-3 d-none" role="alert">
+    Произошла непредвиденная ошибка приложения.
+    <a href="" class="reload alert-link ms-2">Перезагрузить</a>
+</div>
